@@ -1,0 +1,1604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitPay — Stellar Testnet Payment Requests</title>
+<style>
+  :root{--ink:#14213d;--mut:#5a6a85;--line:#d7dee9;--bg:#f4f7fb;--card:#fff;--acc:#0b5fff;--ok:#0a7a42;--err:#b00020}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);margin:0;padding:0 16px 64px}
+  main{max-width:880px;margin:0 auto}
+  header{padding:36px 0 8px}
+  h1{margin:0;font-size:34px;letter-spacing:-.5px}
+  h2{margin:0 0 6px;font-size:20px}
+  .tag{color:var(--mut);margin:6px 0 0;max-width:70ch}
+  .badge{display:inline-block;background:#fff3cd;border:1px solid #e3c565;color:#6b4e00;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;vertical-align:middle;margin-left:8px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:18px 0}
+  .hint{color:var(--mut);font-size:14px;margin:4px 0 12px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}}
+  label{display:block;margin:12px 0 4px;font-weight:600;font-size:14px}
+  input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+  textarea{word-break:break-all}
+  button{padding:10px 16px;margin:12px 8px 0 0;cursor:pointer;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit;font-weight:600}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+  button:disabled{opacity:.5;cursor:default}
+  .error{color:var(--err);font-weight:600}
+  .ok{color:var(--ok);font-weight:600}
+  .pill{display:inline-block;border-radius:999px;padding:3px 12px;font-weight:700;font-size:14px;border:1px solid var(--line)}
+  .pill.pending{background:#fff3cd;color:#6b4e00}
+  .pill.partial{background:#dceaff;color:#0b3d91}
+  .pill.paid{background:#d9f2e3;color:var(--ok)}
+  .pill.expired{background:#f3d9dc;color:var(--err)}
+  a.cta{display:inline-block;padding:12px 22px;margin:12px 8px 0 0;border:1px solid var(--acc);border-radius:8px;background:var(--acc);color:#fff;font-weight:700;text-decoration:none}
+  a.cta:focus-visible,button:focus-visible{outline:3px solid #9dbdff;outline-offset:2px}
+  .progress{height:10px;background:#e6ecf5;border-radius:999px;overflow:hidden;margin:8px 0;max-width:480px}
+  .progress>div{height:100%;background:var(--acc);width:0}
+  .row{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+  canvas#qr{border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated}
+  .mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;word-break:break-all}
+  ul.clean{list-style:none;margin:8px 0;padding:0}
+  ul.clean li{border-top:1px solid var(--line);padding:10px 0}
+  ul.clean li:first-child{border-top:none}
+  .small{font-size:13px;color:var(--mut)}
+  a{color:var(--acc)}
+  footer{color:var(--mut);font-size:13px;margin-top:24px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>OrbitPay<span class="badge">TESTNET ONLY</span></h1>
+  <p class="tag">Create a Stellar <b>testnet</b> payment request, share it as a standard
+  SEP-7 link or QR code, then watch Horizon testnet until the payment lands —
+  matched cumulatively by destination, asset and memo, so partial instalments
+  add up (Pending → Partial → Paid, overpayments flagged). No wallet connection, no keys,
+  no fees, no mainnet funds. This page can never move money; only the payer's
+  own wallet can pay a request. Never paste a secret key anywhere on this page.</p>
+</header>
+
+<section aria-labelledby="create-h">
+  <h2 id="create-h">1. Create a payment request</h2>
+  <p class="hint">The request is encoded in the links themselves — nothing is stored on a server.</p>
+  <label for="dest">Destination testnet address (G…)</label>
+  <input id="dest" placeholder="G... testnet address" autocomplete="off" spellcheck="false">
+  <div class="grid">
+    <div>
+      <label for="amount">Amount</label>
+      <input id="amount" placeholder="1" inputmode="decimal" autocomplete="off">
+    </div>
+    <div>
+      <label for="assetKind">Asset</label>
+      <select id="assetKind">
+        <option value="native" selected>XLM (native)</option>
+        <option value="custom">Custom asset (code + issuer)</option>
+      </select>
+    </div>
+    <div id="assetCodeWrap" hidden>
+      <label for="assetCode">Asset code (1–12 letters/digits)</label>
+      <input id="assetCode" placeholder="USDC" autocomplete="off" spellcheck="false">
+    </div>
+    <div id="assetIssuerWrap" hidden>
+      <label for="assetIssuer">Asset issuer address (G…)</label>
+      <input id="assetIssuer" placeholder="G... issuer" autocomplete="off" spellcheck="false">
+    </div>
+    <div>
+      <label for="memoType">Memo type</label>
+      <select id="memoType">
+        <option value="text" selected>Text (max 28 bytes)</option>
+        <option value="id">ID (unsigned 64-bit integer)</option>
+        <option value="hash">Hash (32 bytes, hex or base64)</option>
+      </select>
+    </div>
+    <div>
+      <label for="memo">Memo (optional, but recommended for matching)</label>
+      <input id="memo" placeholder="OrbitPay" autocomplete="off">
+    </div>
+    <div>
+      <label for="msg">Message for the payer (optional, SEP-7 msg)</label>
+      <input id="msg" placeholder="Thanks for testing!" autocomplete="off">
+    </div>
+    <div>
+      <label for="expiryMins">Expires after (minutes, optional)</label>
+      <input id="expiryMins" placeholder="e.g. 60" inputmode="numeric" autocomplete="off">
+    </div>
+  </div>
+  <button id="generate" class="primary" type="button">Generate request + QR</button>
+  <button id="demo" type="button">Load recorded demo request</button>
+  <p id="createError" class="error" aria-live="polite"></p>
+  <label for="importUri">…or import an existing SEP-7 URI</label>
+  <textarea id="importUri" rows="2" placeholder="web+stellar:pay?destination=G...&amp;amount=1"></textarea>
+  <button id="importBtn" type="button">Import SEP-7 URI</button>
+</section>
+
+<section id="resultCard" aria-labelledby="share-h" hidden>
+  <h2 id="share-h">2. Share it &amp; watch for payment</h2>
+  <p><span id="statusPill" class="pill pending">Pending</span>
+     <span id="summary"></span></p>
+  <div id="payCta">
+    <a id="payInWallet" class="cta" href="#">Pay in wallet</a>
+    <button id="copySep7Cta" type="button">Copy SEP-7 URI</button>
+    <p class="small">“Pay in wallet” opens the SEP-7 <span class="mono">web+stellar:pay</span>
+    link in a Stellar wallet app or browser extension registered for it — check the
+    wallet is set to <b>testnet</b> and review the destination, amount and memo there
+    before approving. If nothing happens, no wallet on this device handles
+    <span class="mono">web+stellar:</span> links: copy the SEP-7 URI and paste it into
+    your wallet instead, or scan the QR code below with the wallet. OrbitPay itself
+    never connects to your wallet and never sees your keys.</p>
+    <p id="shareFileWarn" class="error" hidden>This page was opened from a local file,
+    so the OrbitPay share link below points at a path on this device and will not open
+    for anyone else. Host or serve this page over http(s) to share that link — the
+    SEP-7 URI and QR code above still work as-is.</p>
+  </div>
+  <div class="row">
+    <div>
+      <canvas id="qr" width="232" height="232" aria-label="QR code encoding the SEP-7 payment URI"></canvas>
+      <p class="small">QR encodes the SEP-7 URI below.<br>Generated locally, works offline.</p>
+    </div>
+    <div style="flex:1;min-width:280px">
+      <label for="sep7Out">SEP-7 URI (opens in the payer's Stellar wallet)</label>
+      <textarea id="sep7Out" rows="3" readonly></textarea>
+      <button id="copySep7" type="button">Copy SEP-7 URI</button>
+      <label for="shareOut">OrbitPay share link (opens this page, prefilled + tracking)</label>
+      <textarea id="shareOut" rows="3" readonly></textarea>
+      <button id="copyShare" type="button">Copy share link</button>
+    </div>
+  </div>
+  <p id="copyInfo" class="small" aria-live="polite"></p>
+  <button id="trackBtn" type="button">Start tracking</button>
+  <button id="checkBtn" type="button">Check now</button>
+  <button id="receiptBtn" type="button">Download receipt JSON</button>
+  <button id="copyReceiptBtn" type="button">Copy receipt JSON</button>
+  <p id="trackInfo" class="small" aria-live="polite"></p>
+  <div id="matchInfo" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="lookup-h">
+  <h2 id="lookup-h">3. Look up a testnet account</h2>
+  <p class="hint">Formatted balances and recent payments from Horizon testnet — no wallet needed.</p>
+  <label for="lookupAddr">Testnet address (G…)</label>
+  <input id="lookupAddr" placeholder="G... testnet address" autocomplete="off" spellcheck="false">
+  <button id="lookupBtn" class="primary" type="button">Look up account</button>
+  <div id="lookupOut" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="tx-h">
+  <h2 id="tx-h">4. Look up a transaction</h2>
+  <label for="txHash">Transaction hash (64 hex characters)</label>
+  <input id="txHash" placeholder="0d84b41804c7…" autocomplete="off" spellcheck="false">
+  <button id="txBtn" class="primary" type="button">Look up transaction</button>
+  <button id="demoTxBtn" type="button">Use recorded demo tx</button>
+  <div id="txOut" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="history-h">
+  <h2 id="history-h">5. Request history (this browser only)</h2>
+  <p class="hint">Saved in localStorage on this device; nothing leaves the browser.</p>
+  <ul id="historyList" class="clean"></ul>
+  <button id="clearHistory" type="button">Clear history</button>
+</section>
+
+<footer>
+  OrbitPay runs entirely as a static page. Payment data comes from the public
+  Horizon testnet API (<span class="mono">horizon-testnet.stellar.org</span>);
+  explorer links go to stellar.expert testnet. Testnet XLM has no monetary value.
+</footer>
+</main>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   OrbitPay — Stellar testnet payment requests (SEP-7) + arrival tracking.
+   Pure helpers first (unit-tested under Node), browser wiring at the end.
+   No wallet, no keys, no build step, no external assets.
+   ===================================================================== */
+
+const HORIZON = 'https://horizon-testnet.stellar.org';
+const EXPLORER_TX = 'https://stellar.expert/explorer/testnet/tx/';
+
+/* ---- StrKey address validation (format + version byte + CRC16 checksum) ---- */
+
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function base32Decode(text) {
+  const bytes = [];
+  let bits = 0, value = 0;
+  for (const ch of text) {
+    const idx = B32.indexOf(ch);
+    if (idx < 0) return null;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) { bits -= 8; bytes.push((value >>> bits) & 0xff); }
+  }
+  return bytes;
+}
+
+// CRC-16/XMODEM, as used by Stellar StrKey encoding.
+function crc16(bytes) {
+  let crc = 0;
+  for (const b of bytes) {
+    crc ^= b << 8;
+    for (let i = 0; i < 8; i++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+  }
+  return crc;
+}
+
+function validateAddress(value) {
+  const a = String(value == null ? '' : value).trim();
+  if (!a) return { ok: false, error: 'Enter a Stellar testnet address (starts with G).' };
+  if (!/^G[A-Z2-7]{55}$/.test(a)) {
+    return { ok: false, error: 'That is not a valid Stellar address format: expected 56 characters starting with G (letters A-Z and digits 2-7).' };
+  }
+  const raw = base32Decode(a); // 35 bytes: version + 32-byte key + 2-byte CRC
+  if (!raw || raw.length !== 35 || raw[0] !== 0x30) {
+    return { ok: false, error: 'That address does not decode as a Stellar account address (G…).' };
+  }
+  const expected = crc16(raw.slice(0, 33));
+  if (raw[33] !== (expected & 0xff) || raw[34] !== ((expected >> 8) & 0xff)) {
+    return { ok: false, error: 'Address checksum mismatch — a character was probably mistyped. Check the address and try again.' };
+  }
+  return { ok: true, value: a };
+}
+
+/* ---- Amounts (exact integer stroops via BigInt; 1 unit = 10^7 stroops) ----
+   Stellar amounts are signed 64-bit stroop counts, so no single payment (and
+   therefore no request) can exceed 9223372036854775807 stroops. Requests
+   above that cap could never be paid or matched, so they are rejected here
+   instead of generating a dead SEP-7 URI. */
+
+const MAX_STROOPS = 9223372036854775807n;
+const MAX_AMOUNT = '922337203685.4775807';
+
+function validateAmount(value) {
+  const text = String(value == null ? '' : value).trim();
+  if (!text) return { ok: false, error: 'Enter an amount, e.g. 1 or 2.5.' };
+  if (!/^\d+(\.\d{1,7})?$/.test(text)) {
+    return { ok: false, error: 'Amount must be a positive number with at most 7 decimal places, e.g. 1 or 2.5.' };
+  }
+  const stroops = amountToStroops(text);
+  if (stroops <= 0n) return { ok: false, error: 'Amount must be greater than 0.' };
+  if (stroops > MAX_STROOPS) {
+    return { ok: false, error: 'Amount exceeds the Stellar maximum of ' + MAX_AMOUNT +
+      ' (signed 64-bit stroops); no wallet could pay it. Enter a smaller amount.' };
+  }
+  return { ok: true, value: normalizeAmount(text) };
+}
+
+function amountToStroops(text) {
+  const parts = String(text).trim().split('.');
+  const whole = BigInt(parts[0] || '0');
+  const frac = BigInt(((parts[1] || '') + '0000000').slice(0, 7));
+  return whole * 10000000n + frac;
+}
+
+function stroopsToAmount(stroops) {
+  const s = BigInt(stroops).toString().padStart(8, '0');
+  const whole = s.slice(0, -7).replace(/^0+(?=\d)/, '');
+  const frac = s.slice(-7).replace(/0+$/, '');
+  return frac ? whole + '.' + frac : whole;
+}
+
+function normalizeAmount(text) {
+  return stroopsToAmount(amountToStroops(text));
+}
+
+function formatAmount(text) {
+  if (text == null || !/^\d+(\.\d+)?$/.test(String(text).trim())) return String(text);
+  return normalizeAmount(String(text).trim());
+}
+
+/* ---- Assets ---- */
+
+function validateAsset(code, issuer) {
+  const c = String(code == null ? '' : code).trim();
+  const i = String(issuer == null ? '' : issuer).trim();
+  if (!c && !i) return { ok: true, code: 'XLM', issuer: null, native: true };
+  if (!/^[A-Za-z0-9]{1,12}$/.test(c)) {
+    return { ok: false, error: 'Asset code must be 1–12 letters or digits, e.g. USDC.' };
+  }
+  if (!i) {
+    if (c === 'XLM') return { ok: true, code: 'XLM', issuer: null, native: true };
+    return { ok: false, error: 'A custom asset needs its issuer address (G…). Only native XLM has no issuer.' };
+  }
+  const issuerCheck = validateAddress(i);
+  if (!issuerCheck.ok) return { ok: false, error: 'Asset issuer: ' + issuerCheck.error };
+  return { ok: true, code: c, issuer: issuerCheck.value, native: false };
+}
+
+/* ---- Memos: text / id / hash. Canonical form: hash memos are base64
+        (the encoding SEP-7 and Horizon both use). ---- */
+
+function hexToBytes(hex) {
+  const out = [];
+  for (let i = 0; i < hex.length; i += 2) out.push(parseInt(hex.slice(i, i + 2), 16));
+  return out;
+}
+
+function bytesToBase64(bytes) {
+  const table = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i], b = bytes[i + 1], c = bytes[i + 2];
+    out += table[a >> 2] + table[((a & 3) << 4) | ((b || 0) >> 4)];
+    out += b === undefined ? '=' : table[((b & 15) << 2) | ((c || 0) >> 6)];
+    out += c === undefined ? '=' : table[c & 63];
+  }
+  return out;
+}
+
+function base64ToBytes(text) {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(text) || text.length % 4 !== 0) return null;
+  const table = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const out = [];
+  for (let i = 0; i < text.length; i += 4) {
+    const vals = [0, 1, 2, 3].map(k => text[i + k] === '=' ? 0 : table.indexOf(text[i + k]));
+    out.push((vals[0] << 2) | (vals[1] >> 4));
+    if (text[i + 2] !== '=') out.push(((vals[1] & 15) << 4) | (vals[2] >> 2));
+    if (text[i + 3] !== '=') out.push(((vals[2] & 3) << 6) | vals[3]);
+  }
+  return out;
+}
+
+function validateMemo(value, type) {
+  const text = String(value == null ? '' : value).trim();
+  const t = type || 'text';
+  if (!text) return { ok: true, value: '', type: null };
+  if (t === 'text') {
+    const bytes = new TextEncoder().encode(text).length;
+    if (bytes > 28) {
+      return { ok: false, error: 'Text memo is too long: at most 28 bytes (currently ' + bytes + '). Shorten it and try again.' };
+    }
+    return { ok: true, value: text, type: 'text' };
+  }
+  if (t === 'id') {
+    if (!/^\d+$/.test(text)) return { ok: false, error: 'ID memo must be a non-negative integer (digits only).' };
+    const n = BigInt(text);
+    if (n > 18446744073709551615n) return { ok: false, error: 'ID memo exceeds the unsigned 64-bit maximum (18446744073709551615).' };
+    return { ok: true, value: n.toString(), type: 'id' };
+  }
+  if (t === 'hash') {
+    if (/^[0-9a-fA-F]{64}$/.test(text)) {
+      return { ok: true, value: bytesToBase64(hexToBytes(text)), type: 'hash' };
+    }
+    const decoded = base64ToBytes(text);
+    if (decoded && decoded.length === 32 && bytesToBase64(decoded) === text) {
+      return { ok: true, value: text, type: 'hash' };
+    }
+    return { ok: false, error: 'Hash memo must be exactly 32 bytes: 64 hex characters, or the equivalent base64.' };
+  }
+  return { ok: false, error: 'Unknown memo type: ' + t };
+}
+
+function validateMsg(value) {
+  const text = String(value == null ? '' : value).trim();
+  if (text.length > 300) return { ok: false, error: 'Message is too long: SEP-7 allows at most 300 characters.' };
+  return { ok: true, value: text };
+}
+
+function validateTxHash(value) {
+  const text = String(value == null ? '' : value).trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(text)) {
+    return { ok: false, error: 'A transaction hash is 64 hexadecimal characters.' };
+  }
+  return { ok: true, value: text };
+}
+
+/* ---- Payment request object + validation of a whole form ---- */
+// req = { destination, amount, assetCode, assetIssuer|null,
+//         memo, memoType|null, msg, createdAt(epoch s|null), expiresAt|null }
+
+function validateRequest(input) {
+  const dest = validateAddress(input.destination);
+  if (!dest.ok) return { ok: false, field: 'dest', error: dest.error };
+  const amount = validateAmount(input.amount);
+  if (!amount.ok) return { ok: false, field: 'amount', error: amount.error };
+  const asset = validateAsset(input.assetCode, input.assetIssuer);
+  if (!asset.ok) return { ok: false, field: 'asset', error: asset.error };
+  const memo = validateMemo(input.memo, input.memoType);
+  if (!memo.ok) return { ok: false, field: 'memo', error: memo.error };
+  const msg = validateMsg(input.msg);
+  if (!msg.ok) return { ok: false, field: 'msg', error: msg.error };
+  return {
+    ok: true,
+    req: {
+      destination: dest.value,
+      amount: amount.value,
+      assetCode: asset.code,
+      assetIssuer: asset.issuer,
+      memo: memo.value,
+      memoType: memo.type,
+      msg: msg.value,
+      createdAt: input.createdAt || null,
+      expiresAt: input.expiresAt || null
+    }
+  };
+}
+
+function shorten(text) {
+  const s = String(text || '');
+  return s.length > 13 ? s.slice(0, 6) + '…' + s.slice(-4) : s;
+}
+
+function assetLabel(req) {
+  return req.assetIssuer ? req.assetCode + ' (issued by ' + shorten(req.assetIssuer) + ')' : 'XLM';
+}
+
+function requestSummary(req) {
+  let s = 'Request: ' + req.amount + ' ' + assetLabel(req) + ' to ' + shorten(req.destination);
+  if (req.memo) s += ' · memo (' + req.memoType + '): ' + req.memo;
+  if (req.expiresAt) s += ' · expires ' + new Date(req.expiresAt * 1000).toLocaleString();
+  return s;
+}
+
+/* ---- SEP-7 URI (web+stellar:pay?...) ---- */
+
+const SEP7_MEMO_TYPES = { text: 'MEMO_TEXT', id: 'MEMO_ID', hash: 'MEMO_HASH' };
+
+const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
+function buildSep7Uri(req) {
+  const pairs = [
+    ['destination', req.destination],
+    ['amount', req.amount]
+  ];
+  // SEP-7: native XLM omits asset_code/asset_issuer; network_passphrase
+  // must be explicit or wallets default to the public network.
+  if (req.assetIssuer) {
+    pairs.push(['asset_code', req.assetCode]);
+    pairs.push(['asset_issuer', req.assetIssuer]);
+  }
+  pairs.push(['network_passphrase', TESTNET_PASSPHRASE]);
+  if (req.memo) {
+    pairs.push(['memo', req.memo]);
+    pairs.push(['memo_type', SEP7_MEMO_TYPES[req.memoType]]);
+  }
+  if (req.msg) pairs.push(['msg', req.msg]);
+  return 'web+stellar:pay?' + pairs
+    .map(p => p[0] + '=' + encodeURIComponent(p[1])).join('&');
+}
+
+function parseSep7Uri(uri) {
+  const text = String(uri == null ? '' : uri).trim();
+  const m = text.match(/^(?:web\+)?stellar:pay\?(.+)$/);
+  if (!m) return { ok: false, error: 'That is not a SEP-7 pay URI (expected web+stellar:pay?destination=G…&amount=…).' };
+  const q = new URLSearchParams(m[1]);
+  if (!q.get('destination')) return { ok: false, error: 'SEP-7 URI has no destination.' };
+  if (!q.get('amount')) return { ok: false, error: 'SEP-7 URI has no amount; OrbitPay requests need a fixed amount so arrival can be matched.' };
+  const passphrase = q.get('network_passphrase');
+  if (passphrase && passphrase !== TESTNET_PASSPHRASE) {
+    return { ok: false, error: 'SEP-7 URI is for network "' + passphrase + '", not Stellar testnet; OrbitPay only tracks testnet requests.' };
+  }
+  const memoTypeRaw = (q.get('memo_type') || 'MEMO_TEXT').toUpperCase();
+  const memoType = { MEMO_TEXT: 'text', MEMO_ID: 'id', MEMO_HASH: 'hash' }[memoTypeRaw];
+  if (q.get('memo') && !memoType) {
+    return { ok: false, error: 'Unsupported SEP-7 memo_type "' + memoTypeRaw + '" (OrbitPay supports MEMO_TEXT, MEMO_ID, MEMO_HASH).' };
+  }
+  const checked = validateRequest({
+    destination: q.get('destination'),
+    amount: q.get('amount'),
+    assetCode: q.get('asset_code') || '',
+    assetIssuer: q.get('asset_issuer') || '',
+    memo: q.get('memo') || '',
+    memoType: memoType || 'text',
+    msg: q.get('msg') || ''
+  });
+  if (!checked.ok) return { ok: false, error: 'Invalid SEP-7 URI: ' + checked.error };
+  return { ok: true, req: checked.req };
+}
+
+/* ---- OrbitPay share link (this page, prefilled + tracking) ---- */
+
+function buildShareUrl(origin, pathname, req) {
+  const params = new URLSearchParams({ to: req.destination, amount: req.amount });
+  if (req.assetIssuer) {
+    params.set('asset_code', req.assetCode);
+    params.set('asset_issuer', req.assetIssuer);
+  }
+  if (req.memo) { params.set('memo', req.memo); params.set('memo_type', req.memoType); }
+  if (req.msg) params.set('msg', req.msg);
+  if (req.createdAt) params.set('t', String(req.createdAt));
+  if (req.expiresAt) params.set('exp', String(req.expiresAt));
+  // file:// pages have origin "null"; emit a relative link instead of "null/…".
+  const base = /^https?:\/\//.test(origin || '') ? origin + pathname : pathname;
+  return base + '?' + params.toString();
+}
+
+// Backwards-compatible helper from the first version of this page.
+function buildRequestUrl(origin, pathname, to, amount, memo) {
+  return buildShareUrl(origin, pathname, {
+    destination: to, amount: amount, assetCode: 'XLM', assetIssuer: null,
+    memo: memo || '', memoType: memo ? 'text' : null, msg: '',
+    createdAt: null, expiresAt: null
+  });
+}
+
+function parseRequestParams(search) {
+  const q = new URLSearchParams(search || '');
+  if (!q.get('to')) return { ok: false, present: false };
+  const memoType = q.get('memo_type') || 'text';
+  if (!['text', 'id', 'hash'].includes(memoType)) {
+    return { ok: false, present: true, error: 'Payment-request link has an unknown memo_type "' + memoType + '".' };
+  }
+  const epoch = name => {
+    const v = q.get(name);
+    return v && /^\d+$/.test(v) ? Number(v) : null;
+  };
+  const checked = validateRequest({
+    destination: q.get('to'),
+    amount: q.get('amount') || '',
+    assetCode: q.get('asset_code') || '',
+    assetIssuer: q.get('asset_issuer') || '',
+    memo: q.get('memo') || '',
+    memoType: memoType,
+    msg: q.get('msg') || '',
+    createdAt: epoch('t'),
+    expiresAt: epoch('exp')
+  });
+  if (!checked.ok) {
+    return { ok: false, present: true, error: 'Payment-request link is invalid: ' + checked.error };
+  }
+  const req = checked.req;
+  return { ok: true, present: true, req: req, to: req.destination, amount: req.amount, memo: req.memo };
+}
+
+/* ---- Arrival matching against Horizon records ----
+   A Horizon "payment" record carries destination/amount/asset but NOT the
+   memo; the memo lives on the transaction record. So matching is two-step:
+   paymentCandidate() filters payment records, memoMatches() checks the tx. */
+
+function paymentFields(record) {
+  // Normalise the record shapes Horizon returns for value arriving at an account.
+  if (!record) return null;
+  if (record.type === 'payment' || record.type === 'path_payment_strict_receive') {
+    return { to: record.to, from: record.from, amount: record.amount,
+             assetType: record.asset_type, assetCode: record.asset_code,
+             assetIssuer: record.asset_issuer };
+  }
+  if (record.type === 'path_payment_strict_send') {
+    return { to: record.to, from: record.from, amount: record.destination_amount,
+             assetType: record.destination_asset_type,
+             assetCode: record.destination_asset_code,
+             assetIssuer: record.destination_asset_issuer };
+  }
+  if (record.type === 'create_account') {
+    return { to: record.account, from: record.funder, amount: record.starting_balance,
+             assetType: 'native', assetCode: undefined, assetIssuer: undefined };
+  }
+  return null;
+}
+
+// A candidate is any positive payment of the right asset to the destination.
+// The amount is deliberately NOT required to equal the request: partial
+// instalments and overpayments count too, via aggregatePayments() below.
+function paymentCandidate(req, record) {
+  const f = paymentFields(record);
+  if (!f || f.to !== req.destination) return false;
+  if (!f.amount || !/^\d+(\.\d{1,7})?$/.test(String(f.amount))) return false;
+  const stroops = amountToStroops(String(f.amount));
+  if (stroops <= 0n || stroops > MAX_STROOPS) return false;
+  if (req.assetIssuer) {
+    return f.assetType !== 'native' && f.assetCode === req.assetCode &&
+           f.assetIssuer === req.assetIssuer;
+  }
+  return f.assetType === 'native';
+}
+
+function memoMatches(req, tx) {
+  if (!req.memo) return true; // no memo requested: destination+amount+asset decide
+  if (!tx) return false;
+  if (req.memoType === 'text') return tx.memo_type === 'text' && tx.memo === req.memo;
+  if (req.memoType === 'id') {
+    return tx.memo_type === 'id' && /^\d+$/.test(String(tx.memo || '')) &&
+           BigInt(tx.memo) === BigInt(req.memo);
+  }
+  if (req.memoType === 'hash') return tx.memo_type === 'hash' && tx.memo === req.memo;
+  return false;
+}
+
+// One verified contribution toward a request. `record` is a Horizon payment
+// record, `tx` its transaction record (may be null when the request has no
+// memo to verify). Returns null when destination/asset/memo/time do not fit.
+function contributionPayment(req, record, tx) {
+  if (!paymentCandidate(req, record)) return null;
+  const paidAt = record.created_at ? Date.parse(record.created_at) / 1000 : null;
+  // Ignore payments that predate the request, so an old identical payment
+  // cannot mark a fresh request as paid.
+  if (req.createdAt && paidAt !== null && paidAt < req.createdAt) return null;
+  if (!memoMatches(req, tx)) return null;
+  const f = paymentFields(record);
+  const stroops = amountToStroops(String(f.amount));
+  return {
+    // Dedupe key: one contribution per transaction, so re-scans, overlapping
+    // pages and repeated polls can never count the same tx twice.
+    id: record.transaction_hash || record.id || record.paging_token || null,
+    hash: record.transaction_hash,
+    from: f.from || null,
+    amount: stroopsToAmount(stroops),
+    amountStroops: stroops.toString(),
+    createdAt: record.created_at || null,
+    late: !!(req.expiresAt && paidAt !== null && paidAt > req.expiresAt),
+    explorer: EXPLORER_TX + record.transaction_hash
+  };
+}
+
+// Single-payment full match: this one payment alone covers the request
+// (exact amount, or an overpayment, which is flagged). A partial instalment
+// returns null here; use aggregatePayments() for the cumulative picture.
+function matchPayment(req, record, tx) {
+  const contribution = contributionPayment(req, record, tx);
+  if (!contribution) return null;
+  const due = amountToStroops(req.amount);
+  const got = BigInt(contribution.amountStroops);
+  if (got < due) return null;
+  contribution.overpaid = got > due;
+  contribution.overpaidAmount = stroopsToAmount(got - due);
+  return contribution;
+}
+
+// Cumulative matching: sum every distinct contribution (same destination,
+// asset and memo, at/after request creation) until the requested amount is
+// reached. Status: 'pending' (nothing received), 'partial' (some received,
+// remainder outstanding) or 'paid' (received >= due; any excess is reported
+// as overpaidAmount). Duplicate contributions for the same transaction are
+// counted once, however many times they are passed in.
+function aggregatePayments(req, contributions) {
+  const due = amountToStroops(req.amount);
+  const seen = new Set();
+  const payments = [];
+  for (const c of contributions || []) {
+    if (!c) continue;
+    const key = c.id || c.hash;
+    if (key) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    payments.push(c);
+  }
+  payments.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  let received = 0n;
+  let completing = null;
+  for (const p of payments) {
+    received += BigInt(p.amountStroops);
+    if (!completing && received >= due) completing = p;
+  }
+  const status = received === 0n ? 'pending' : (received >= due ? 'paid' : 'partial');
+  const anchor = completing || payments[payments.length - 1] || null;
+  return {
+    status: status,
+    payments: payments,
+    paymentCount: payments.length,
+    receivedAmount: stroopsToAmount(received),
+    receivedStroops: received.toString(),
+    dueAmount: stroopsToAmount(due),
+    remainingAmount: stroopsToAmount(received >= due ? 0n : due - received),
+    overpaid: received > due,
+    overpaidAmount: stroopsToAmount(received > due ? received - due : 0n),
+    // Anchor fields keep the old single-match shape for receipts/history:
+    // the payment that completed the request (or the latest instalment).
+    hash: anchor ? anchor.hash : null,
+    from: anchor ? anchor.from : null,
+    amount: stroopsToAmount(received),
+    createdAt: anchor ? anchor.createdAt : null,
+    late: !!(completing && completing.late),
+    explorer: anchor ? anchor.explorer : null
+  };
+}
+
+/* ---- Horizon payments pagination (cursor-based, bounded) ----
+   One page is 200 records (Horizon's maximum). Tracking follows the
+   _links.next cursor for up to MAX_PAYMENT_PAGES pages instead of silently
+   truncating at the first 50 records / 10 candidates, stops early once a
+   page is entirely older than the request, and reports `truncated` when
+   the page cap is hit with more history still unread. */
+
+const PAYMENTS_PAGE_LIMIT = 200;
+const MAX_PAYMENT_PAGES = 10;
+
+function paymentsPageUrl(destination, cursor) {
+  let url = HORIZON + '/accounts/' + encodeURIComponent(destination) +
+    '/payments?limit=' + PAYMENTS_PAGE_LIMIT + '&order=desc';
+  if (cursor) url += '&cursor=' + encodeURIComponent(cursor);
+  return url;
+}
+
+function nextPaymentsCursor(json, records) {
+  if (!records || !records.length) return null;
+  const href = json && json._links && json._links.next && json._links.next.href;
+  if (href) {
+    const m = String(href).match(/[?&]cursor=([^&]+)/);
+    if (m) return decodeURIComponent(m[1]);
+  }
+  // Fall back to the last record's paging token on a full page.
+  if (records.length >= PAYMENTS_PAGE_LIMIT) {
+    return records[records.length - 1].paging_token || null;
+  }
+  return null;
+}
+
+// fetchPage(url) -> Promise<{status, ok, json}> (the page's fetchJson shape).
+// Returns { notFound, records, pages, scanned, truncated } with records
+// deduped across overlapping pages. Throws on a non-404 Horizon error.
+async function collectPaymentRecords(fetchPage, req, maxPages) {
+  const cap = maxPages || MAX_PAYMENT_PAGES;
+  const records = [];
+  const seen = new Set();
+  let cursor = null;
+  let pages = 0;
+  let truncated = false;
+  while (pages < cap) {
+    const res = await fetchPage(paymentsPageUrl(req.destination, cursor));
+    if (res.status === 404 && pages === 0) {
+      return { notFound: true, records: [], pages: 0, scanned: 0, truncated: false };
+    }
+    if (!res.ok) throw new Error('Horizon testnet returned HTTP ' + res.status);
+    pages++;
+    const page = (res.json && res.json._embedded && res.json._embedded.records) || [];
+    for (const record of page) {
+      const key = record.id || record.paging_token ||
+        (record.transaction_hash + '|' + record.type + '|' + (record.amount || record.starting_balance || ''));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      records.push(record);
+    }
+    const next = nextPaymentsCursor(res.json, page);
+    if (!next || next === cursor || !page.length) break;
+    // Pages are newest-first: once the oldest record on a page predates the
+    // request, every later page is older still and cannot contain a match.
+    const oldest = page[page.length - 1].created_at;
+    if (req.createdAt && oldest && Date.parse(oldest) / 1000 < req.createdAt) break;
+    if (pages >= cap) { truncated = true; break; }
+    cursor = next;
+  }
+  return { notFound: false, records: records, pages: pages,
+           scanned: records.length, truncated: truncated };
+}
+
+/* ---- Request status state machine ----
+   Pending -> Partial -> Paid, or -> Expired once the expiry passes while
+   still unpaid (a partial balance is still shown). Paid is terminal; an
+   expired request can still flip to Paid if the balance later arrives in
+   full (flagged late). `match` may be an aggregatePayments() result or a
+   legacy single matchPayment() result. */
+
+function nextStatus(current, req, match, nowEpochSeconds) {
+  if (current === 'paid') return 'paid';
+  if (match && (match.status === 'paid' || !match.status)) return 'paid';
+  if (req.expiresAt && nowEpochSeconds > req.expiresAt) return 'expired';
+  if (match && match.status === 'partial') return 'partial';
+  return current === 'expired' ? 'expired' : 'pending';
+}
+
+/* ---- Formatting Horizon data for humans ---- */
+
+function formatBalance(balance) {
+  if (!balance) return 'unknown balance';
+  const amount = formatAmount(balance.balance);
+  if (balance.asset_type === 'native') return amount + ' XLM';
+  if (balance.asset_type === 'liquidity_pool_shares') return amount + ' liquidity-pool shares';
+  return amount + ' ' + balance.asset_code + ' (issued by ' + shorten(balance.asset_issuer) + ')';
+}
+
+function formatPaymentLine(record, account) {
+  const f = paymentFields(record);
+  const when = record.created_at ? new Date(record.created_at).toLocaleString() : 'unknown time';
+  if (!f) {
+    return { when: when, text: record.type.replace(/_/g, ' '), hash: record.transaction_hash };
+  }
+  const asset = f.assetType === 'native' ? 'XLM' : (f.assetCode || 'asset');
+  const incoming = f.to === account;
+  const counterparty = incoming ? f.from : f.to;
+  return {
+    when: when,
+    text: (incoming ? 'Received +' : 'Sent −') + formatAmount(String(f.amount)) + ' ' + asset +
+          (counterparty ? (incoming ? ' from ' : ' to ') + shorten(counterparty) : ''),
+    hash: record.transaction_hash
+  };
+}
+
+function formatTxSummary(tx) {
+  const lines = [
+    'Status: ' + (tx.successful ? 'successful' : 'FAILED'),
+    'Ledger: ' + tx.ledger,
+    'Created: ' + (tx.created_at ? new Date(tx.created_at).toLocaleString() : 'unknown'),
+    'Source account: ' + tx.source_account,
+    'Fee charged: ' + (/^\d+$/.test(String(tx.fee_charged))
+      ? stroopsToAmount(BigInt(tx.fee_charged)) : String(tx.fee_charged)) + ' XLM',
+    'Operations: ' + tx.operation_count
+  ];
+  if (tx.memo_type && tx.memo_type !== 'none') lines.push('Memo (' + tx.memo_type + '): ' + tx.memo);
+  else lines.push('Memo: none');
+  return lines;
+}
+
+/* ---- History + receipts (pure list handling; storage is browser-side) ---- */
+
+function requestId(req) {
+  return [req.destination, req.amount, req.assetCode, req.assetIssuer || '',
+          req.memoType || '', req.memo, req.createdAt || ''].join('|');
+}
+
+function upsertHistory(list, entry, cap) {
+  const rest = (list || []).filter(e => e.id !== entry.id);
+  return [entry].concat(rest).slice(0, cap || 50);
+}
+
+function makeReceipt(req, status, match, sep7Uri, exportedAtIso) {
+  return {
+    type: 'orbitpay-receipt',
+    network: 'stellar-testnet',
+    status: status,
+    request: {
+      destination: req.destination,
+      amount: req.amount,
+      asset_code: req.assetCode,
+      asset_issuer: req.assetIssuer,
+      memo: req.memo || null,
+      memo_type: req.memoType,
+      msg: req.msg || null,
+      created_at: req.createdAt ? new Date(req.createdAt * 1000).toISOString() : null,
+      expires_at: req.expiresAt ? new Date(req.expiresAt * 1000).toISOString() : null
+    },
+    sep7_uri: sep7Uri,
+    // Cumulative picture (partial instalments included). `payment` keeps the
+    // completing transaction for backwards compatibility.
+    received_amount: match && match.receivedAmount != null ? match.receivedAmount : null,
+    remaining_amount: match && match.remainingAmount != null ? match.remainingAmount : null,
+    overpaid_amount: match && match.overpaidAmount != null ? match.overpaidAmount : null,
+    payments: match && match.payments ? match.payments.map(p => ({
+      tx_hash: p.hash,
+      from: p.from,
+      amount: p.amount,
+      created_at: p.createdAt,
+      paid_after_expiry: !!p.late,
+      explorer: p.explorer
+    })) : [],
+    payment: match && match.hash ? {
+      tx_hash: match.hash,
+      from: match.from,
+      amount: match.amount,
+      created_at: match.createdAt,
+      paid_after_expiry: !!match.late,
+      explorer: match.explorer
+    } : null,
+    exported_at: exportedAtIso
+  };
+}
+
+/* ---- QR encoder, written for this page (no CDN, works offline) ----
+   Byte mode, error-correction level M, versions 1–10 (up to 213 bytes,
+   enough for a SEP-7 pay URI), fixed mask 0. Any mask is valid QR as long
+   as the format bits name it; mask 0 keeps the encoder small and exact. */
+
+// Per version: [eccCodewordsPerBlock, [[blockCount, dataCodewordsPerBlock], ...],
+//               alignmentCenters, remainderBits]
+const QR_TABLE_M = {
+  1:  [10, [[1, 16]], [], 0],
+  2:  [16, [[1, 28]], [6, 18], 7],
+  3:  [26, [[1, 44]], [6, 22], 7],
+  4:  [18, [[2, 32]], [6, 26], 7],
+  5:  [24, [[2, 43]], [6, 30], 7],
+  6:  [16, [[4, 27]], [6, 34], 7],
+  7:  [18, [[4, 31]], [6, 22, 38], 0],
+  8:  [22, [[2, 38], [2, 39]], [6, 24, 42], 0],
+  9:  [22, [[3, 36], [2, 37]], [6, 26, 46], 0],
+  10: [26, [[4, 43], [1, 44]], [6, 28, 50], 0]
+};
+
+const QR_GF_EXP = new Array(512);
+const QR_GF_LOG = new Array(256);
+(function initGalois() {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    QR_GF_EXP[i] = x;
+    QR_GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+})();
+
+function qrGfMul(a, b) {
+  return (a === 0 || b === 0) ? 0 : QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+}
+
+function qrRsDivisor(degree) {
+  const result = new Array(degree).fill(0);
+  result[degree - 1] = 1;
+  let root = 1;
+  for (let i = 0; i < degree; i++) {
+    for (let j = 0; j < result.length; j++) {
+      result[j] = qrGfMul(result[j], root);
+      if (j + 1 < result.length) result[j] ^= result[j + 1];
+    }
+    root = qrGfMul(root, 0x02);
+  }
+  return result;
+}
+
+function qrRsRemainder(data, divisor) {
+  const result = new Array(divisor.length).fill(0);
+  for (const b of data) {
+    const factor = b ^ result.shift();
+    result.push(0);
+    divisor.forEach((coef, i) => { result[i] ^= qrGfMul(coef, factor); });
+  }
+  return result;
+}
+
+function qrDataCapacity(version) {
+  return QR_TABLE_M[version][1].reduce((sum, g) => sum + g[0] * g[1], 0);
+}
+
+// Returns { version, size, modules } where modules[y][x] is true for dark,
+// or null when the text exceeds version 10-M byte capacity (213 bytes).
+function qrEncode(text) {
+  const bytes = Array.from(new TextEncoder().encode(String(text)));
+  let version = 0;
+  for (let v = 1; v <= 10; v++) {
+    const lengthBits = v < 10 ? 8 : 16;
+    if (4 + lengthBits + bytes.length * 8 <= qrDataCapacity(v) * 8) { version = v; break; }
+  }
+  if (!version) return null;
+
+  // Bitstream: mode 0100, length, data, terminator, byte-align, pad bytes.
+  const bits = [];
+  const push = (value, length) => {
+    for (let i = length - 1; i >= 0; i--) bits.push((value >>> i) & 1);
+  };
+  push(0x4, 4);
+  push(bytes.length, version < 10 ? 8 : 16);
+  bytes.forEach(b => push(b, 8));
+  const capacityBits = qrDataCapacity(version) * 8;
+  push(0, Math.min(4, capacityBits - bits.length));
+  push(0, (8 - bits.length % 8) % 8);
+  for (let pad = 0xec; bits.length < capacityBits; pad ^= 0xec ^ 0x11) push(pad, 8);
+  const dataCodewords = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    dataCodewords.push(bits.slice(i, i + 8).reduce((acc, bit) => (acc << 1) | bit, 0));
+  }
+
+  // Split into blocks, compute ECC, interleave.
+  const [eccPerBlock, groups, alignCenters, remainderBits] = QR_TABLE_M[version];
+  const divisor = qrRsDivisor(eccPerBlock);
+  const blocks = [];
+  let offset = 0;
+  for (const [count, size] of groups) {
+    for (let i = 0; i < count; i++) {
+      const data = dataCodewords.slice(offset, offset + size);
+      offset += size;
+      blocks.push({ data: data, ecc: qrRsRemainder(data, divisor) });
+    }
+  }
+  const finalBits = [];
+  const maxData = Math.max.apply(null, blocks.map(b => b.data.length));
+  for (let i = 0; i < maxData; i++) {
+    for (const block of blocks) if (i < block.data.length) push2(finalBits, block.data[i]);
+  }
+  for (let i = 0; i < eccPerBlock; i++) {
+    for (const block of blocks) push2(finalBits, block.ecc[i]);
+  }
+  for (let i = 0; i < remainderBits; i++) finalBits.push(0);
+
+  // Draw function patterns, then place data with mask 0 ((x+y) even flips).
+  const size = version * 4 + 17;
+  const modules = Array.from({ length: size }, () => new Array(size).fill(null));
+  const set = (x, y, dark) => { modules[y][x] = !!dark; };
+  const getBit = (value, i) => ((value >>> i) & 1) !== 0;
+
+  for (let i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+  const finder = (cx, cy) => {
+    for (let dy = -4; dy <= 4; dy++) {
+      for (let dx = -4; dx <= 4; dx++) {
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || x >= size || y < 0 || y >= size) continue;
+        const dist = Math.max(Math.abs(dx), Math.abs(dy));
+        set(x, y, dist !== 2 && dist !== 4);
+      }
+    }
+  };
+  finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+
+  const last = alignCenters.length - 1;
+  alignCenters.forEach((cy, yi) => {
+    alignCenters.forEach((cx, xi) => {
+      if ((xi === 0 && yi === 0) || (xi === 0 && yi === last) || (xi === last && yi === 0)) return;
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          set(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+        }
+      }
+    });
+  });
+
+  // Format bits: level M indicator 00, mask 000, BCH(15,5), XOR mask.
+  const formatData = 0; // (M=00 << 3) | mask 0
+  let formatRem = formatData;
+  for (let i = 0; i < 10; i++) formatRem = (formatRem << 1) ^ (((formatRem >>> 9) & 1) * 0x537);
+  const formatBits = ((formatData << 10) | formatRem) ^ 0x5412;
+  for (let i = 0; i <= 5; i++) set(8, i, getBit(formatBits, i));
+  set(8, 7, getBit(formatBits, 6));
+  set(8, 8, getBit(formatBits, 7));
+  set(7, 8, getBit(formatBits, 8));
+  for (let i = 9; i < 15; i++) set(14 - i, 8, getBit(formatBits, i));
+  for (let i = 0; i < 8; i++) set(size - 1 - i, 8, getBit(formatBits, i));
+  for (let i = 8; i < 15; i++) set(8, size - 15 + i, getBit(formatBits, i));
+  set(8, size - 8, true); // dark module
+
+  if (version >= 7) {
+    let versionRem = version;
+    for (let i = 0; i < 12; i++) versionRem = (versionRem << 1) ^ (((versionRem >>> 11) & 1) * 0x1f25);
+    const versionBits = (version << 12) | versionRem;
+    for (let i = 0; i < 18; i++) {
+      const bit = getBit(versionBits, i);
+      set(size - 11 + i % 3, Math.floor(i / 3), bit);
+      set(Math.floor(i / 3), size - 11 + i % 3, bit);
+    }
+  }
+
+  const reserved = modules.map(row => row.map(cell => cell !== null));
+
+  // Zigzag data placement from the bottom-right, skipping column 6.
+  let bitIndex = 0;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let vert = 0; vert < size; vert++) {
+      for (let j = 0; j < 2; j++) {
+        const x = right - j;
+        const upward = ((right + 1) & 2) === 0;
+        const y = upward ? size - 1 - vert : vert;
+        if (modules[y][x] !== null) continue;
+        let dark = bitIndex < finalBits.length && finalBits[bitIndex] === 1;
+        if ((x + y) % 2 === 0) dark = !dark; // mask 0
+        set(x, y, dark);
+        bitIndex++;
+      }
+    }
+  }
+
+  return { version: version, size: size, modules: modules, reserved: reserved };
+
+  function push2(arr, byte) {
+    for (let i = 7; i >= 0; i--) arr.push((byte >>> i) & 1);
+  }
+}
+
+function drawQr(canvas, text) {
+  const qr = qrEncode(text);
+  const ctx = canvas.getContext('2d');
+  const quiet = 4;
+  const scale = Math.max(1, Math.floor(canvas.width / (qr ? qr.size + quiet * 2 : 29)));
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!qr) return false;
+  ctx.fillStyle = '#000000';
+  for (let y = 0; y < qr.size; y++) {
+    for (let x = 0; x < qr.size; x++) {
+      if (qr.modules[y][x]) {
+        ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+      }
+    }
+  }
+  return true;
+}
+
+/* ---- Browser wiring ---- */
+
+const DEMO = {
+  destination: 'GAY3PWXXGN46T4ZTFD2UWMULO4QKYHLL7G6THS6NZM2NOT3UPJHKATUL',
+  amount: '1',
+  memo: 'OrbitPay demo',
+  txHash: '0d84b41804c776b559bcee264e06035f2b3d49754fb74022441e4273c5c2b619'
+};
+
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  const els = {
+    dest: $('dest'), amount: $('amount'), assetKind: $('assetKind'),
+    assetCode: $('assetCode'), assetIssuer: $('assetIssuer'),
+    assetCodeWrap: $('assetCodeWrap'), assetIssuerWrap: $('assetIssuerWrap'),
+    memoType: $('memoType'), memo: $('memo'), msg: $('msg'),
+    expiryMins: $('expiryMins'), createError: $('createError'),
+    importUri: $('importUri'), resultCard: $('resultCard'),
+    statusPill: $('statusPill'), summary: $('summary'), qr: $('qr'),
+    payInWallet: $('payInWallet'), shareFileWarn: $('shareFileWarn'),
+    sep7Out: $('sep7Out'), shareOut: $('shareOut'), copyInfo: $('copyInfo'),
+    trackBtn: $('trackBtn'), trackInfo: $('trackInfo'), matchInfo: $('matchInfo'),
+    lookupAddr: $('lookupAddr'), lookupOut: $('lookupOut'),
+    txHash: $('txHash'), txOut: $('txOut'), historyList: $('historyList')
+  };
+
+  let current = null;      // { req, status, match, sep7, share }
+  let pollTimer = null;
+  const txCache = new Map();
+
+  /* -- small DOM helpers (textContent only: no HTML injection surface) -- */
+  function el(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+  function txLink(hash) {
+    const a = el('a', shorten(hash));
+    a.href = EXPLORER_TX + hash;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.title = hash;
+    return a;
+  }
+  function showError(node, message) {
+    node.replaceChildren(el('p', message, 'error'));
+  }
+
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); return true; }
+      catch (e) { /* fall through to the textarea fallback */ }
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+    document.body.removeChild(ta);
+    return copied;
+  }
+  async function copyWithFeedback(text, label) {
+    els.copyInfo.textContent = await copyText(text)
+      ? label + ' copied.'
+      : 'Automatic copy is not available here — select the text above and copy it manually.';
+  }
+
+  async function fetchJson(url) {
+    const response = await fetch(url);
+    let json = null;
+    try { json = await response.json(); } catch (e) { /* non-JSON error body */ }
+    return { status: response.status, ok: response.ok, json: json };
+  }
+
+  /* -- history (localStorage, this browser only) -- */
+  const HISTORY_KEY = 'orbitpay-history-v1';
+  function loadHistory() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) { return []; }
+  }
+  function saveHistory(list) {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch (e) { /* storage unavailable */ }
+  }
+  function recordCurrent() {
+    if (!current) return;
+    const entry = {
+      id: requestId(current.req), req: current.req, status: current.status,
+      match: current.match, savedAt: new Date().toISOString()
+    };
+    saveHistory(upsertHistory(loadHistory(), entry, 50));
+    renderHistory();
+  }
+  function renderHistory() {
+    const list = loadHistory();
+    els.historyList.replaceChildren();
+    if (!list.length) {
+      els.historyList.appendChild(el('li', 'No requests yet. Generate one above.', 'small'));
+      return;
+    }
+    for (const entry of list) {
+      if (!entry || !entry.req || !entry.req.destination) continue; // skip corrupt/legacy rows
+      const status = ['pending', 'partial', 'paid', 'expired'].includes(entry.status)
+        ? entry.status : 'pending';
+      const li = el('li');
+      const pill = el('span', status[0].toUpperCase() + status.slice(1),
+                      'pill ' + status);
+      li.append(pill, document.createTextNode(' ' + requestSummary(entry.req) + ' '));
+      if (entry.match && entry.match.hash) li.append(document.createTextNode('· tx '), txLink(entry.match.hash), document.createTextNode(' '));
+      const load = el('button', 'Load');
+      load.type = 'button';
+      load.addEventListener('click', () => {
+        fillForm(entry.req);
+        showRequest(entry.req, status, entry.match);
+        if (status !== 'paid') startTracking();
+      });
+      const receipt = el('button', 'Copy receipt');
+      receipt.type = 'button';
+      receipt.addEventListener('click', () => copyWithFeedback(
+        JSON.stringify(makeReceipt(entry.req, status, entry.match,
+                                    buildSep7Uri(entry.req), new Date().toISOString()), null, 2),
+        'Receipt JSON'));
+      const del = el('button', 'Delete');
+      del.type = 'button';
+      del.addEventListener('click', () => {
+        saveHistory(loadHistory().filter(e => e.id !== entry.id));
+        renderHistory();
+      });
+      li.append(load, receipt, del);
+      els.historyList.appendChild(li);
+    }
+  }
+
+  /* -- request display + tracking -- */
+  function fillForm(req) {
+    els.dest.value = req.destination;
+    els.amount.value = req.amount;
+    els.assetKind.value = req.assetIssuer ? 'custom' : 'native';
+    els.assetCode.value = req.assetIssuer ? req.assetCode : '';
+    els.assetIssuer.value = req.assetIssuer || '';
+    syncAssetFields();
+    els.memoType.value = req.memoType || 'text';
+    els.memo.value = req.memo || '';
+    els.msg.value = req.msg || '';
+    els.expiryMins.value = '';
+  }
+  function syncAssetFields() {
+    const custom = els.assetKind.value === 'custom';
+    els.assetCodeWrap.hidden = !custom;
+    els.assetIssuerWrap.hidden = !custom;
+  }
+  els.assetKind.addEventListener('change', syncAssetFields);
+
+  function renderStatus() {
+    const label = current.status[0].toUpperCase() + current.status.slice(1);
+    els.statusPill.textContent = label + (current.match && current.match.late ? ' (after expiry)' : '');
+    els.statusPill.className = 'pill ' + current.status;
+    els.summary.textContent = requestSummary(current.req);
+    els.matchInfo.replaceChildren();
+    const match = current.match;
+    if (!match || !match.paymentCount) return;
+    const asset = assetLabel(current.req);
+    let headline;
+    if (match.status === 'paid') {
+      headline = 'Paid: received ' + match.receivedAmount + ' / ' + match.dueAmount + ' ' + asset +
+        ' in ' + match.paymentCount + (match.paymentCount === 1 ? ' payment' : ' payments') +
+        (match.overpaid ? ' — overpaid by ' + match.overpaidAmount + ' ' + asset : '') + '.';
+    } else {
+      headline = 'Partially paid: received ' + match.receivedAmount + ' / ' + match.dueAmount +
+        ' ' + asset + ' in ' + match.paymentCount +
+        (match.paymentCount === 1 ? ' payment' : ' payments') +
+        ' — ' + match.remainingAmount + ' ' + asset + ' still outstanding.' +
+        (current.status === 'expired' ? ' The request has expired; a late top-up can still complete it.' : '');
+    }
+    els.matchInfo.appendChild(el('p', headline, match.status === 'paid' ? 'ok' : ''));
+    const bar = el('div', null, 'progress');
+    const fill = el('div');
+    const dueStroops = amountToStroops(match.dueAmount);
+    const pct = dueStroops > 0n
+      ? Math.min(100, Number(BigInt(match.receivedStroops) * 100n / dueStroops)) : 0;
+    fill.style.width = pct + '%';
+    bar.appendChild(fill);
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-valuenow', String(pct));
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    els.matchInfo.appendChild(bar);
+    const list = el('ul', null, 'clean');
+    for (const p of match.payments) {
+      const li = el('li');
+      li.append(
+        document.createTextNode('+' + p.amount + ' ' + asset + ' from ' +
+          shorten(p.from || '') + ' at ' +
+          (p.createdAt ? new Date(p.createdAt).toLocaleString() : 'unknown time') + ' · tx '),
+        txLink(p.hash));
+      list.appendChild(li);
+    }
+    els.matchInfo.appendChild(list);
+    if (match.hash) els.matchInfo.appendChild(el('p', match.hash, 'mono small'));
+  }
+
+  function showRequest(req, status, match) {
+    stopTracking();
+    current = {
+      req: req,
+      status: status || 'pending',
+      match: match || null,
+      sep7: buildSep7Uri(req),
+      share: buildShareUrl(location.origin, location.pathname, req)
+    };
+    els.resultCard.hidden = false;
+    els.sep7Out.value = current.sep7;
+    els.payInWallet.href = current.sep7;
+    els.shareFileWarn.hidden = location.protocol !== 'file:';
+    els.shareOut.value = current.share;
+    els.lookupAddr.value = req.destination;
+    const qrOk = drawQr(els.qr, current.sep7);
+    els.copyInfo.textContent = qrOk
+      ? ''
+      : 'This SEP-7 URI is too long for a QR code (over 213 bytes) — share the link instead.';
+    els.trackInfo.textContent = req.createdAt
+      ? 'Matching payments at or after ' + new Date(req.createdAt * 1000).toLocaleString() +
+        ' (earlier identical payments are ignored).'
+      : 'No start time on this request: an earlier identical payment would also count as paid.';
+    renderStatus();
+    els.resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function txForMemo(record) {
+    if (!txCache.has(record.transaction_hash)) {
+      const txRes = await fetchJson(HORIZON + '/transactions/' +
+        encodeURIComponent(record.transaction_hash));
+      txCache.set(record.transaction_hash, txRes.ok ? txRes.json : null);
+    }
+    return txCache.get(record.transaction_hash);
+  }
+
+  async function checkOnce() {
+    if (!current || current.status === 'paid') return;
+    const req = current.req;
+    els.trackInfo.textContent = 'Checking Horizon testnet…';
+    try {
+      // Cursor-paginated scan (200/page, bounded pages): no silent
+      // truncation at 50 records, and every candidate gets its memo
+      // verified — there is no top-10 candidate cut-off any more.
+      const scan = await collectPaymentRecords(fetchJson, req);
+      if (scan.notFound) {
+        els.trackInfo.textContent = 'Destination account does not exist on testnet yet — ' +
+          'a payment that funds it will still be detected. Last checked ' +
+          new Date().toLocaleTimeString() + '.';
+        updateStatus(null);
+        return;
+      }
+      const candidates = scan.records.filter(r => paymentCandidate(req, r));
+      const contributions = [];
+      // Verify memos in small parallel batches (cached across polls).
+      for (let i = 0; i < candidates.length; i += 8) {
+        const batch = candidates.slice(i, i + 8);
+        const verified = await Promise.all(batch.map(async record => {
+          const tx = req.memo ? await txForMemo(record) : null;
+          return contributionPayment(req, record, tx);
+        }));
+        for (const c of verified) if (c) contributions.push(c);
+      }
+      const match = aggregatePayments(req, contributions);
+      els.trackInfo.textContent = 'Last checked ' + new Date().toLocaleTimeString() +
+        ' · scanned ' + scan.scanned + ' payments over ' + scan.pages +
+        (scan.pages === 1 ? ' page' : ' pages') + ', ' + candidates.length +
+        ' destination/asset candidates' +
+        (req.memo ? ' (memo verified per transaction)' : '') +
+        (scan.truncated
+          ? ' · scan limit reached: older payments beyond ' + scan.scanned +
+            ' records were not checked, so a very old instalment could be missed'
+          : '') + '.';
+      updateStatus(match.paymentCount ? match : null);
+    } catch (e) {
+      // Transient network/Horizon errors must not kill tracking (but an
+      // expiry that passed meanwhile still applies).
+      els.trackInfo.textContent = 'Check failed (' + e.message + ') — will retry automatically.';
+      updateStatus(null);
+    }
+  }
+
+  function updateStatus(match) {
+    const next = nextStatus(current.status, current.req, match,
+                            Math.floor(Date.now() / 1000));
+    // Always keep the freshest cumulative picture (new instalments, higher
+    // received total); a failed/empty check never erases known payments.
+    if (match) current.match = match;
+    if (next !== current.status || match) {
+      current.status = next;
+      renderStatus();
+      recordCurrent();
+    }
+    // Keep polling through Partial so a top-up flips it to Paid; stop only
+    // on Paid or Expired (Check now can still re-check an expired request).
+    if (current.status === 'paid' || current.status === 'expired') stopTracking();
+  }
+
+  function startTracking() {
+    if (!current || current.status === 'paid') return;
+    stopTracking();
+    els.trackBtn.textContent = 'Stop tracking';
+    checkOnce();
+    pollTimer = setInterval(checkOnce, 10000);
+  }
+  function stopTracking() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = null;
+    els.trackBtn.textContent = 'Start tracking';
+  }
+  els.trackBtn.addEventListener('click', () => {
+    if (pollTimer) stopTracking(); else startTracking();
+  });
+  $('checkBtn').addEventListener('click', checkOnce);
+  $('copySep7').addEventListener('click', () => copyWithFeedback(els.sep7Out.value, 'SEP-7 URI'));
+  $('copySep7Cta').addEventListener('click', () => copyWithFeedback(els.sep7Out.value, 'SEP-7 URI'));
+  $('copyShare').addEventListener('click', () => copyWithFeedback(els.shareOut.value, 'Share link'));
+
+  function receiptJson() {
+    return JSON.stringify(makeReceipt(current.req, current.status, current.match,
+                                      current.sep7, new Date().toISOString()), null, 2);
+  }
+  $('receiptBtn').addEventListener('click', () => {
+    const blob = new Blob([receiptJson()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'orbitpay-receipt.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  $('copyReceiptBtn').addEventListener('click', () => copyWithFeedback(receiptJson(), 'Receipt JSON'));
+
+  /* -- create / import / demo -- */
+  $('generate').addEventListener('click', () => {
+    els.createError.textContent = '';
+    const now = Math.floor(Date.now() / 1000);
+    let expiresAt = null;
+    const expiryText = els.expiryMins.value.trim();
+    if (expiryText) {
+      if (!/^\d+$/.test(expiryText) || Number(expiryText) <= 0) {
+        els.createError.textContent = 'Expiry must be a positive whole number of minutes.';
+        els.expiryMins.focus();
+        return;
+      }
+      expiresAt = now + Number(expiryText) * 60;
+    }
+    const custom = els.assetKind.value === 'custom';
+    const checked = validateRequest({
+      destination: els.dest.value,
+      amount: els.amount.value,
+      assetCode: custom ? els.assetCode.value : 'XLM',
+      assetIssuer: custom ? els.assetIssuer.value : '',
+      memo: els.memo.value,
+      memoType: els.memoType.value,
+      msg: els.msg.value,
+      createdAt: now,
+      expiresAt: expiresAt
+    });
+    if (!checked.ok) {
+      els.createError.textContent = checked.error;
+      const focusId = { dest: 'dest', amount: 'amount', memo: 'memo', msg: 'msg' }[checked.field];
+      if (focusId) $(focusId).focus();
+      return;
+    }
+    showRequest(checked.req, 'pending', null);
+    recordCurrent();
+    startTracking();
+  });
+
+  $('importBtn').addEventListener('click', () => {
+    els.createError.textContent = '';
+    const parsed = parseSep7Uri(els.importUri.value);
+    if (!parsed.ok) { els.createError.textContent = parsed.error; return; }
+    fillForm(parsed.req);
+    showRequest(parsed.req, 'pending', null);
+    recordCurrent();
+    startTracking();
+  });
+
+  $('demo').addEventListener('click', () => {
+    els.createError.textContent = '';
+    // Recorded on-chain demo (see evidence.json): this exact request was
+    // already paid on testnet, so tracking finds the historical payment.
+    const checked = validateRequest({
+      destination: DEMO.destination, amount: DEMO.amount, assetCode: 'XLM',
+      assetIssuer: '', memo: DEMO.memo, memoType: 'text', msg: ''
+    });
+    fillForm(checked.req);
+    showRequest(checked.req, 'pending', null);
+    els.trackInfo.textContent = 'Recorded demo: this request was paid on testnet ' +
+      'before (tx ' + shorten(DEMO.txHash) + '); tracking will find that historical payment.';
+    startTracking();
+  });
+
+  /* -- account lookup -- */
+  $('lookupBtn').addEventListener('click', async () => {
+    const addr = validateAddress(els.lookupAddr.value);
+    if (!addr.ok) { showError(els.lookupOut, addr.error); els.lookupAddr.focus(); return; }
+    els.lookupOut.replaceChildren(el('p', 'Loading Horizon testnet…', 'small'));
+    try {
+      const a = encodeURIComponent(addr.value);
+      const res = await fetchJson(HORIZON + '/accounts/' + a);
+      if (res.status === 404) {
+        showError(els.lookupOut, 'Account not found on Stellar testnet. Check the address, ' +
+          'or fund it first (e.g. via friendbot) and try again.');
+        return;
+      }
+      if (!res.ok) throw new Error('Horizon testnet returned HTTP ' + res.status);
+      const payRes = await fetchJson(HORIZON + '/accounts/' + a + '/payments?limit=10&order=desc');
+      if (!payRes.ok) throw new Error('Loaded the account, but Horizon testnet returned HTTP ' +
+                                      payRes.status + ' for its payments.');
+      const out = document.createElement('div');
+      out.appendChild(el('h3', 'Balances'));
+      const balanceList = el('ul', null, 'clean');
+      for (const balance of res.json.balances || []) {
+        balanceList.appendChild(el('li', formatBalance(balance)));
+      }
+      out.appendChild(balanceList);
+      out.appendChild(el('h3', 'Recent payments'));
+      const records = (payRes.json._embedded && payRes.json._embedded.records) || [];
+      if (!records.length) out.appendChild(el('p', 'No payments yet.', 'small'));
+      const payList = el('ul', null, 'clean');
+      for (const record of records) {
+        const line = formatPaymentLine(record, addr.value);
+        const li = el('li');
+        li.append(document.createTextNode(line.text + ' · ' + line.when + ' · tx '),
+                  txLink(line.hash));
+        payList.appendChild(li);
+      }
+      out.appendChild(payList);
+      els.lookupOut.replaceChildren(out);
+    } catch (e) {
+      showError(els.lookupOut, 'Could not reach Horizon testnet (' + e.message +
+        '). Check your connection and try again.');
+    }
+  });
+
+  /* -- transaction lookup -- */
+  $('demoTxBtn').addEventListener('click', () => { els.txHash.value = DEMO.txHash; });
+  $('txBtn').addEventListener('click', async () => {
+    const hash = validateTxHash(els.txHash.value);
+    if (!hash.ok) { showError(els.txOut, hash.error); els.txHash.focus(); return; }
+    els.txOut.replaceChildren(el('p', 'Loading Horizon testnet…', 'small'));
+    try {
+      const res = await fetchJson(HORIZON + '/transactions/' + hash.value);
+      if (res.status === 404) {
+        showError(els.txOut, 'Transaction not found on Stellar testnet. Check the hash — ' +
+          'a mainnet hash will not appear here.');
+        return;
+      }
+      if (!res.ok) throw new Error('Horizon testnet returned HTTP ' + res.status);
+      const out = document.createElement('div');
+      const list = el('ul', null, 'clean');
+      for (const line of formatTxSummary(res.json)) list.appendChild(el('li', line));
+      const explorerLi = el('li');
+      explorerLi.append(document.createTextNode('Explorer: '), txLink(hash.value));
+      list.appendChild(explorerLi);
+      out.appendChild(list);
+      const opsRes = await fetchJson(HORIZON + '/transactions/' + hash.value + '/operations?limit=50');
+      if (opsRes.ok) {
+        const ops = (opsRes.json._embedded && opsRes.json._embedded.records) || [];
+        out.appendChild(el('h3', 'Operations'));
+        const opList = el('ul', null, 'clean');
+        for (const op of ops) {
+          const line = formatPaymentLine(op, res.json.source_account);
+          opList.appendChild(el('li', line.text));
+        }
+        out.appendChild(opList);
+      }
+      els.txOut.replaceChildren(out);
+    } catch (e) {
+      showError(els.txOut, 'Could not reach Horizon testnet (' + e.message +
+        '). Check your connection and try again.');
+    }
+  });
+
+  $('clearHistory').addEventListener('click', () => {
+    saveHistory([]);
+    renderHistory();
+  });
+
+  /* -- init: history, then an incoming share link if present -- */
+  syncAssetFields();
+  renderHistory();
+  const incoming = parseRequestParams(location.search);
+  if (incoming.present && incoming.ok) {
+    fillForm(incoming.req);
+    showRequest(incoming.req, 'pending', null);
+    recordCurrent();
+    startTracking();
+  } else if (incoming.present) {
+    els.createError.textContent = incoming.error;
+  }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    validateAddress, validateAmount, validateMemo, validateAsset, validateMsg,
+    validateTxHash, validateRequest, amountToStroops, normalizeAmount,
+    formatAmount, buildSep7Uri, TESTNET_PASSPHRASE, parseSep7Uri, buildShareUrl, buildRequestUrl,
+    parseRequestParams, paymentCandidate, memoMatches, matchPayment, nextStatus,
+    contributionPayment, aggregatePayments, paymentsPageUrl, nextPaymentsCursor,
+    collectPaymentRecords, stroopsToAmount, MAX_STROOPS, MAX_AMOUNT,
+    PAYMENTS_PAGE_LIMIT, MAX_PAYMENT_PAGES,
+    formatBalance, formatPaymentLine, formatTxSummary, requestId, upsertHistory,
+    makeReceipt, requestSummary, qrEncode,
+    _qr: { table: QR_TABLE_M, rsDivisor: qrRsDivisor, rsRemainder: qrRsRemainder,
+           dataCapacity: qrDataCapacity }
+  };
+}
+</script>
+</body>
+</html>
