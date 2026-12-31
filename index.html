@@ -44,6 +44,7 @@
   .small{font-size:13px;color:var(--mut)}
   a{color:var(--acc)}
   footer{color:var(--mut);font-size:13px;margin-top:24px}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -92,7 +93,7 @@
       </select>
     </div>
     <div>
-      <label for="memo">Memo (optional, but recommended for matching)</label>
+      <label for="memo">Memo (auto-generated if left blank — keep it for exact matching)</label>
       <input id="memo" placeholder="OrbitPay" autocomplete="off">
     </div>
     <div>
@@ -1246,6 +1247,7 @@ if (typeof document !== 'undefined') {
     els.statusPill.textContent = label + (current.match && current.match.late ? ' (after expiry)' : '');
     els.statusPill.className = 'pill ' + current.status;
     els.summary.textContent = requestSummary(current.req);
+    els.payInWallet.hidden = current.status === 'paid';
     els.matchInfo.replaceChildren();
     const match = current.match;
     if (!match || !match.paymentCount) return;
@@ -1325,8 +1327,13 @@ if (typeof document !== 'undefined') {
     return txCache.get(record.transaction_hash);
   }
 
+  let checkInFlight = false;
   async function checkOnce() {
-    if (!current || current.status === 'paid') return;
+    if (!current || current.status === 'paid' || checkInFlight) return;
+    checkInFlight = true;
+    try { await checkOnceInner(); } finally { checkInFlight = false; }
+  }
+  async function checkOnceInner() {
     const req = current.req;
     els.trackInfo.textContent = 'Checking Horizon testnet…';
     try {
@@ -1436,6 +1443,12 @@ if (typeof document !== 'undefined') {
       expiresAt = now + Number(expiryText) * 60;
     }
     const custom = els.assetKind.value === 'custom';
+    // Auto unique memo: an empty memo would let unrelated same-asset
+    // payments count toward this request, so generate one by default.
+    if (!els.memo.value.trim() && els.memoType.value === 'text') {
+      const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
+      els.memo.value = 'OP-' + rand;
+    }
     const checked = validateRequest({
       destination: els.dest.value,
       amount: els.amount.value,

@@ -135,3 +135,28 @@ Live testnet tx done and Horizon-verified 2026-12-20:
 ![Mobile create form](screenshots/03-mobile-create.png)
 
 License: MIT (see `LICENSE`).
+
+## Why not just Laboratory or a wallet QR?
+
+Stellar Laboratory and wallet apps can build a SEP-7 URI, but they stop
+there: no shareable request page, no arrival tracking, no partial-instalment
+accounting, no receipt. OrbitPay's difference is the full lifecycle in one
+static page — create, share (SEP-7 + locally generated QR + share link),
+cumulative Pending → Partial → Paid tracking with per-transaction memo
+verification, and a downloadable receipt — with no wallet connection and no
+keys, so anyone can issue and verify a request.
+
+## Mainnet roadmap and safety model
+
+This hackathon build is testnet-only by design: every SEP-7 URI carries the
+testnet `network_passphrase`, tracking reads Horizon testnet, and importing a
+mainnet-passphrase URI is rejected. The same code generalises to mainnet by
+switching the Horizon endpoint and passphrase behind an explicit network
+selector (never silently), plus: SEP-29 memo-required checks, muxed-address
+support, trustline preflight for custom assets, and a confirmation screen
+that restates destination/amount/memo before handing off to a wallet.
+OrbitPay never holds keys or moves money on either network — only the
+payer's own wallet can pay — which keeps the safety model identical.
+Target users: hackathon/event organisers collecting testnet payments today,
+and small merchants, creators and donation pages who need invoice-style
+requests with instalment tracking tomorrow.
