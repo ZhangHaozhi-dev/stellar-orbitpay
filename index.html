@@ -372,6 +372,43 @@ function validateMemo(value, type) {
   return { ok: false, error: 'Unknown memo type: ' + t };
 }
 
+/* Auto-generated memo for a blank memo field, for every memo type: an
+   empty memo would let unrelated same-asset payments count toward the
+   request, so each request gets a unique memo by default. Randomness
+   comes from crypto.getRandomValues when available (Math.random only as
+   a fallback); suppliedBytes exists so tests can pin the output. The
+   result always passes validateMemo for its type. */
+function autoMemoBytes(count, suppliedBytes) {
+  if (suppliedBytes && suppliedBytes.length >= count) {
+    return Array.from(suppliedBytes.slice(0, count), b => b & 0xff);
+  }
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    return Array.from(crypto.getRandomValues(new Uint8Array(count)));
+  }
+  const out = [];
+  for (let i = 0; i < count; i++) out.push(Math.floor(Math.random() * 256));
+  return out;
+}
+
+function generateAutoMemo(type, suppliedBytes) {
+  const t = type || 'text';
+  if (t === 'text') {
+    const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    return 'OP-' + autoMemoBytes(6, suppliedBytes)
+      .map(b => alphabet[b % alphabet.length]).join('');
+  }
+  if (t === 'id') {
+    let n = 0n;
+    for (const b of autoMemoBytes(8, suppliedBytes)) n = (n << 8n) | BigInt(b);
+    return (n === 0n ? 1n : n).toString(); // 0 would look like a placeholder
+  }
+  if (t === 'hash') {
+    return autoMemoBytes(32, suppliedBytes)
+      .map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return '';
+}
+
 function validateMsg(value) {
   const text = String(value == null ? '' : value).trim();
   if (text.length > 300) return { ok: false, error: 'Message is too long: SEP-7 allows at most 300 characters.' };
@@ -1104,7 +1141,8 @@ if (typeof document !== 'undefined') {
     statusPill: $('statusPill'), summary: $('summary'), qr: $('qr'),
     payInWallet: $('payInWallet'), shareFileWarn: $('shareFileWarn'),
     sep7Out: $('sep7Out'), shareOut: $('shareOut'), copyInfo: $('copyInfo'),
-    trackBtn: $('trackBtn'), trackInfo: $('trackInfo'), matchInfo: $('matchInfo'),
+    trackBtn: $('trackBtn'), checkBtn: $('checkBtn'),
+    trackInfo: $('trackInfo'), matchInfo: $('matchInfo'),
     lookupAddr: $('lookupAddr'), lookupOut: $('lookupOut'),
     txHash: $('txHash'), txOut: $('txOut'), historyList: $('historyList')
   };
@@ -1247,7 +1285,12 @@ if (typeof document !== 'undefined') {
     els.statusPill.textContent = label + (current.match && current.match.late ? ' (after expiry)' : '');
     els.statusPill.className = 'pill ' + current.status;
     els.summary.textContent = requestSummary(current.req);
-    els.payInWallet.hidden = current.status === 'paid';
+    const paid = current.status === 'paid';
+    document.getElementById('payCta').hidden = paid;
+    // Paid is terminal: tracking controls are disabled, not just guarded,
+    // so the UI never invites re-checking (or re-paying) a settled request.
+    els.trackBtn.disabled = paid;
+    els.checkBtn.disabled = paid;
     els.matchInfo.replaceChildren();
     const match = current.match;
     if (!match || !match.paymentCount) return;
@@ -1409,7 +1452,7 @@ if (typeof document !== 'undefined') {
   els.trackBtn.addEventListener('click', () => {
     if (pollTimer) stopTracking(); else startTracking();
   });
-  $('checkBtn').addEventListener('click', checkOnce);
+  els.checkBtn.addEventListener('click', checkOnce);
   $('copySep7').addEventListener('click', () => copyWithFeedback(els.sep7Out.value, 'SEP-7 URI'));
   $('copySep7Cta').addEventListener('click', () => copyWithFeedback(els.sep7Out.value, 'SEP-7 URI'));
   $('copyShare').addEventListener('click', () => copyWithFeedback(els.shareOut.value, 'Share link'));
@@ -1443,11 +1486,11 @@ if (typeof document !== 'undefined') {
       expiresAt = now + Number(expiryText) * 60;
     }
     const custom = els.assetKind.value === 'custom';
-    // Auto unique memo: an empty memo would let unrelated same-asset
-    // payments count toward this request, so generate one by default.
-    if (!els.memo.value.trim() && els.memoType.value === 'text') {
-      const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
-      els.memo.value = 'OP-' + rand;
+    // Auto unique memo (every type): an empty memo would let unrelated
+    // same-asset payments count toward this request, so generate one
+    // by default — text, ID and hash alike.
+    if (!els.memo.value.trim()) {
+      els.memo.value = generateAutoMemo(els.memoType.value);
     }
     const checked = validateRequest({
       destination: els.dest.value,
@@ -1599,7 +1642,8 @@ if (typeof document !== 'undefined') {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    validateAddress, validateAmount, validateMemo, validateAsset, validateMsg,
+    validateAddress, validateAmount, validateMemo, generateAutoMemo,
+    validateAsset, validateMsg,
     validateTxHash, validateRequest, amountToStroops, normalizeAmount,
     formatAmount, buildSep7Uri, TESTNET_PASSPHRASE, parseSep7Uri, buildShareUrl, buildRequestUrl,
     parseRequestParams, paymentCandidate, memoMatches, matchPayment, nextStatus,
