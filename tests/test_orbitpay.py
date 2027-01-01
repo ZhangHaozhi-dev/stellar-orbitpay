@@ -766,5 +766,205 @@ console.log('QR encoder: all assertions passed');
 """)
 
 
+    def test_auto_memo_all_types(self):
+        # Regression: auto memo used to cover text only; ID/Hash left blank
+        # produced no memo at all and matching degraded to address+asset.
+        self.run_node(r"""
+// Deterministic output from supplied bytes.
+assert.strictEqual(E.generateAutoMemo('text', [0, 0, 0, 0, 0, 0]), 'OP-000000');
+assert.match(E.generateAutoMemo('text', [9, 35, 36, 71, 200, 255]),
+             /^OP-[0-9A-Z]{6}$/);
+assert.strictEqual(E.generateAutoMemo('id', [0, 0, 0, 0, 0, 0, 0, 42]), '42');
+assert.strictEqual(
+  E.generateAutoMemo('id', [255, 255, 255, 255, 255, 255, 255, 255]),
+  '18446744073709551615'); // uint64 maximum, still valid
+assert.strictEqual(E.generateAutoMemo('id', [0, 0, 0, 0, 0, 0, 0, 0]), '1');
+assert.strictEqual(
+  E.generateAutoMemo('hash', Array.from({ length: 32 }, (_, i) => i)),
+  '000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f');
+assert.strictEqual(E.generateAutoMemo('return', [1, 2, 3]), '');
+assert.match(E.generateAutoMemo(), /^OP-[0-9A-Z]{6}$/); // default: text
+
+// Random output (crypto-backed) always validates for its own type.
+for (const type of ['text', 'id', 'hash']) {
+  const memo = E.generateAutoMemo(type);
+  const checked = E.validateMemo(memo, type);
+  assert.strictEqual(checked.ok, true, type + ' auto memo validates: ' + memo);
+  assert.strictEqual(checked.type, type);
+}
+assert.match(E.generateAutoMemo('text'), /^OP-[0-9A-Z]{6}$/);
+const autoId = E.generateAutoMemo('id');
+assert.ok(/^\d+$/.test(autoId) && BigInt(autoId) > 0n &&
+          BigInt(autoId) <= 18446744073709551615n);
+assert.match(E.generateAutoMemo('hash'), /^[0-9a-f]{64}$/);
+
+// Auto memos flow into SEP-7 URIs with the right memo_type.
+const idReq = E.validateRequest({ destination: DEST, amount: '1',
+  assetCode: 'XLM', assetIssuer: '',
+  memo: E.generateAutoMemo('id', [0, 0, 0, 0, 0, 0, 0, 42]),
+  memoType: 'id', msg: '' }).req;
+assert.ok(E.buildSep7Uri(idReq).includes('memo=42&memo_type=MEMO_ID'));
+const hashReq = E.validateRequest({ destination: DEST, amount: '1',
+  assetCode: 'XLM', assetIssuer: '',
+  memo: E.generateAutoMemo('hash', new Array(32).fill(0)),
+  memoType: 'hash', msg: '' }).req;
+assert.ok(E.buildSep7Uri(hashReq).includes('memo_type=MEMO_HASH'));
+
+console.log('auto memo all types: all assertions passed');
+""")
+
+    def test_dom_auto_memo_paid_controls_and_inflight(self):
+        # Drive the real browser wiring against a stub DOM: blank-memo
+        # generation for text/ID/hash, Paid hiding the pay CTA and
+        # disabling Start tracking / Check now, and the in-flight guard.
+        self.run_node(r"""
+class StubEl {
+  constructor(id) {
+    this.id = id; this.value = ''; this.textContent = '';
+    this.className = ''; this.hidden = false; this.disabled = false;
+    this.style = {}; this.children = []; this.handlers = {};
+    this.width = 232; this.height = 232;
+  }
+  addEventListener(type, fn) { (this.handlers[type] ||= []).push(fn); }
+  // Dispatch even when disabled (a real browser would suppress the click)
+  // so the handlers' own Paid/in-flight guards are exercised too; the
+  // disabled flags themselves are asserted separately.
+  click() { for (const fn of this.handlers.click || []) fn(); }
+  append(...nodes) { this.children.push(...nodes); }
+  appendChild(node) { this.children.push(node); return node; }
+  replaceChildren(...nodes) { this.children = [...nodes]; }
+  setAttribute(name, value) { this[name] = value; }
+  focus() { this.focused = true; }
+  scrollIntoView() {}
+  getContext() { return { fillRect() {}, fillStyle: '' }; }
+}
+const registry = new Map();
+for (const m of html.matchAll(/id="([^"]+)"/g)) {
+  if (!registry.has(m[1])) registry.set(m[1], new StubEl(m[1]));
+}
+const byId = id => registry.get(id);
+global.document = {
+  getElementById: byId,
+  createElement: tag => new StubEl(tag),
+  createTextNode: text => ({ textContent: text }),
+  body: new StubEl('body')
+};
+const store = new Map();
+global.localStorage = {
+  getItem: k => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v))
+};
+global.location = { search: '', origin: 'https://example.com',
+                    pathname: '/index.html', protocol: 'https:' };
+Object.defineProperty(global, 'navigator', { value: {}, configurable: true });
+global.window = { isSecureContext: true };
+const realSetTimeout = setTimeout;
+let timerId = 0;
+global.setInterval = () => ++timerId; // no real polling in tests
+global.clearInterval = () => {};
+const fetches = [];
+global.fetch = url => new Promise(resolve => fetches.push({ url, resolve }));
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  await new Promise(r => realSetTimeout(r, 0));
+};
+let fetchIdx = 0;
+async function resolveNextFetch(json) {
+  await flush();
+  assert.ok(fetches[fetchIdx], 'a fetch is pending to resolve');
+  fetches[fetchIdx++].resolve(
+    { status: 200, ok: true, json: async () => json });
+  await flush();
+}
+const emptyPage = { _embedded: { records: [] }, _links: {} };
+
+// Defaults mirroring the real page, then load the wiring.
+byId('assetKind').value = 'native';
+byId('memoType').value = 'text';
+byId('amount').value = '1';
+byId('dest').value = DEST;
+const m2 = { exports: {} };
+new Function('module', 'exports', script)(m2, m2.exports);
+
+async function generate(memoType, memo) {
+  byId('memoType').value = memoType;
+  byId('memo').value = memo;
+  byId('generate').click();
+  await flush();
+}
+
+(async () => {
+  // Blank text memo auto-generates; controls enabled while Pending.
+  await generate('text', '');
+  assert.match(byId('memo').value, /^OP-[0-9A-Z]{6}$/);
+  assert.strictEqual(byId('statusPill').textContent, 'Pending');
+  assert.strictEqual(byId('payCta').hidden, false);
+  assert.strictEqual(byId('trackBtn').disabled, false);
+  assert.strictEqual(byId('checkBtn').disabled, false);
+
+  // In-flight guard: extra Check now clicks start no second fetch...
+  assert.strictEqual(fetches.length, 1);
+  byId('checkBtn').click();
+  byId('checkBtn').click();
+  await flush();
+  assert.strictEqual(fetches.length, 1);
+  await resolveNextFetch(emptyPage);
+  // ...but once settled, Check now fetches again.
+  byId('checkBtn').click();
+  await flush();
+  assert.strictEqual(fetches.length, 2);
+  await resolveNextFetch(emptyPage);
+
+  // Blank ID memo auto-generates a uint64 and reaches the SEP-7 URI.
+  await generate('id', '');
+  assert.ok(/^\d+$/.test(byId('memo').value));
+  assert.ok(BigInt(byId('memo').value) > 0n);
+  assert.ok(byId('sep7Out').value.includes(
+    'memo=' + byId('memo').value + '&memo_type=MEMO_ID'));
+  await resolveNextFetch(emptyPage);
+
+  // Blank hash memo auto-generates 32 bytes of hex.
+  await generate('hash', '');
+  assert.match(byId('memo').value, /^[0-9a-f]{64}$/);
+  assert.ok(byId('sep7Out').value.includes('memo_type=MEMO_HASH'));
+  await resolveNextFetch(emptyPage);
+
+  // A user-supplied memo is never overwritten.
+  await generate('text', 'keep-me');
+  assert.strictEqual(byId('memo').value, 'keep-me');
+  await resolveNextFetch(emptyPage);
+
+  // Paid: pay CTA hidden whole, tracking controls disabled, and the
+  // handlers themselves refuse to fetch again.
+  byId('checkBtn').click();
+  await resolveNextFetch({ _embedded: { records: [{
+    id: 'p1', type: 'payment', from: SEND, to: DEST,
+    amount: '1.0000000', asset_type: 'native', transaction_hash: HASH,
+    created_at: new Date(Date.now() + 2000).toISOString()
+  }] }, _links: {} });
+  await resolveNextFetch({ memo_type: 'text', memo: 'keep-me' });
+  assert.ok(byId('statusPill').textContent.startsWith('Paid'));
+  assert.strictEqual(byId('payCta').hidden, true);
+  assert.strictEqual(byId('trackBtn').disabled, true);
+  assert.strictEqual(byId('checkBtn').disabled, true);
+  const settledFetches = fetches.length;
+  byId('checkBtn').click();
+  byId('trackBtn').click();
+  await flush();
+  assert.strictEqual(fetches.length, settledFetches);
+
+  // A fresh request re-enables everything.
+  await generate('text', '');
+  assert.strictEqual(byId('statusPill').textContent, 'Pending');
+  assert.strictEqual(byId('payCta').hidden, false);
+  assert.strictEqual(byId('trackBtn').disabled, false);
+  assert.strictEqual(byId('checkBtn').disabled, false);
+  await resolveNextFetch(emptyPage);
+
+  console.log('DOM auto-memo/Paid/in-flight: all assertions passed');
+})().catch(e => { console.error(e); process.exit(1); });
+""")
+
+
 if __name__ == "__main__":
     unittest.main()
